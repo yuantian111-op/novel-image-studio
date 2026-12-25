@@ -1,0 +1,9 @@
+# 运行数据 / 缓存 / 生成物
+data/
+output/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.log

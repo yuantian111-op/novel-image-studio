@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>墨影 · 读小说，直接出图</title>
+<link rel="stylesheet" href="/web/app.css">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%230f1216'/><text x='50' y='72' font-size='62' text-anchor='middle' fill='%23d0a95f' font-family='serif'>墨</text></svg>">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">墨</div>
+    <div class="brand-txt"><h1>墨影</h1><p>读到哪，画到哪</p></div>
+  </div>
+  <div class="engine-status" id="engineStatus"><span class="dot"></span><span class="es-text">检测引擎…</span></div>
+  <div class="top-actions">
+    <button class="btn ghost" id="btnHelp">怎么用</button>
+    <button class="btn ghost" id="btnSettings">设置</button>
+  </div>
+</header>
+
+<div id="jobbar" class="jobbar hidden"><div class="jobbar-fill" id="jobFill"></div><div class="jobbar-text" id="jobText"></div></div>
+
+<main class="workspace">
+
+  <!-- 左：找书 + 书架 -->
+  <aside class="col col-left">
+    <div class="search-box">
+      <input id="q" placeholder="输入书名搜索，或粘贴目录页地址" spellcheck="false">
+      <button class="btn primary" id="btnSearch">找书</button>
+    </div>
+    <div class="search-hint" id="searchHint"></div>
+    <div class="results hidden" id="results"></div>
+    <div class="shelf-head"><span>书架</span><span class="count" id="shelfCount">0</span></div>
+    <div class="shelf" id="shelf"></div>
+  </aside>
+
+  <!-- 中：阅读 -->
+  <section class="col col-reader">
+    <div class="reader-head">
+      <div class="rt">
+        <h2 id="readerTitle">还没有打开书</h2>
+        <p id="readerMeta">左边搜一本书，或者直接粘贴一段小说</p>
+      </div>
+      <div class="reader-nav" id="readerNav">
+        <select id="chapterSel" class="hidden"></select>
+        <button class="btn ghost hidden" id="btnPrev">上一章</button>
+        <button class="btn ghost hidden" id="btnNext">下一章</button>
+        <button class="btn ghost" id="btnPasteMode">粘贴文本</button>
+      </div>
+    </div>
+    <div class="reader-body" id="readerBody">
+      <div class="empty">
+        <div class="empty-mark">❡</div>
+        <h3>选一段，右边就出图</h3>
+        <p>搜索书名抓一本，或在正文里划选任意段落。<br>右边会立刻写好提示词，点一下就出图。</p>
+      </div>
+    </div>
+    <div class="paste-mode hidden" id="pasteMode">
+      <textarea id="pasteText" spellcheck="false" placeholder="把小说片段贴进来，选中一段，右边直接出图。"></textarea>
+      <div class="paste-actions">
+        <button class="btn primary" id="btnPasteAll">整段分镜</button>
+        <button class="btn ghost" id="btnPasteClose">收起</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- 右：生图 -->
+  <aside class="col col-gen">
+    <div class="gen-head">
+      <span class="gh-title">生图</span>
+      <span class="gh-src" id="genSrc">等一段文字</span>
+    </div>
+
+    <div class="sel-card" id="selCard">
+      <div class="sel-text" id="selText">在左边正文里划选一段，这里会出现选中的文字。</div>
+    </div>
+
+    <div class="gen-controls">
+      <label class="mini">画风
+        <select id="styleSel"><option value="auto">自动（按题材）</option></select>
+      </label>
+      <label class="mini">比例
+        <select id="ratioSel"></select>
+      </label>
+    </div>
+    <div class="genre-line" id="genreLine"></div>
+
+    <div class="scene-tabs hidden" id="sceneTabs"></div>
+
+    <textarea id="prompt" class="prompt" spellcheck="false" placeholder="提示词会写在这里，可以改完再出图。"></textarea>
+
+    <div class="gen-actions">
+      <label class="mini seed">种子 <input id="seed" placeholder="随机"></label>
+      <button class="btn primary" id="btnGen">生成这张</button>
+    </div>
+
+    <div class="gen-results" id="genResults">
+      <div class="empty small"><p>生成的图会按时间排在这里</p></div>
+    </div>
+  </aside>
+</main>
+
+<!-- 设置 -->
+<div class="modal hidden" id="modalSettings">
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card">
+    <div class="modal-head"><h2>设置</h2><button class="icon-btn" data-close>✕</button></div>
+    <div class="tabs">
+      <button class="tab active" data-tab="tab-img">生图</button>
+      <button class="tab" data-tab="tab-fetch">抓取</button>
+      <button class="tab" data-tab="tab-llm">读文模型</button>
+    </div>
+    <div class="modal-body">
+      <div class="tabpane active" id="tab-img">
+        <label class="field"><span>生图后端</span>
+          <select id="imgBackend">
+            <option value="comfyui">ComfyUI（本机 / 局域网）</option>
+            <option value="sdwebui">SD WebUI</option>
+            <option value="openai">OpenAI 兼容图像接口</option>
+          </select>
+        </label>
+        <div id="comfyFields">
+          <label class="field"><span>ComfyUI 地址</span><input id="comfyUrl" placeholder="http://127.0.0.1:8188"></label>
+          <div class="field-row">
+            <label class="field"><span>模型</span><select id="comfyModel"></select></label>
+            <label class="field"><span>步数</span><input id="imgSteps" type="number" value="8"></label>
+          </div>
+          <div class="field-row">
+            <label class="field"><span>CFG</span><input id="imgCfg" type="number" step="0.1" value="1"></label>
+            <label class="field"><span>文本编码器</span><input id="comfyClip"></label>
+          </div>
+          <label class="field"><span>VAE</span><input id="comfyVae"></label>
+        </div>
+        <div id="openaiFields" class="hidden">
+          <label class="field"><span>接口地址</span><input id="oaBase"></label>
+          <div class="field-row">
+            <label class="field"><span>模型</span><input id="oaModel"></label>
+            <label class="field"><span>API Key</span><input id="oaKey" type="password"></label>
+          </div>
+        </div>
+        <div id="sdFields" class="hidden">
+          <label class="field"><span>SD WebUI 地址</span><input id="sdUrl"></label>
+        </div>
+        <div class="row-actions"><button class="btn ghost" id="btnTestComfy">检测引擎</button><span class="test-out" id="comfyTestOut"></span></div>
+      </div>
+
+      <div class="tabpane" id="tab-fetch">
+        <label class="field"><span>联网方式</span>
+          <select id="proxyMode">
+            <option value="system">跟随系统代理（开 VPN 用这个）</option>
+            <option value="direct">直连（不走代理）</option>
+            <option value="custom">自定义代理</option>
+          </select>
+        </label>
+        <label class="field"><span>代理地址（自定义时填）</span><input id="fetchProxy" placeholder="http://127.0.0.1:7890"></label>
+        <div class="field-row">
+          <label class="field"><span>超时（秒）</span><input id="fetchTimeout" type="number" value="25"></label>
+          <label class="field"><span>重试次数</span><input id="fetchRetries" type="number" value="2"></label>
+        </div>
+        <div class="field-row">
+          <label class="field"><span>默认间隔（秒）</span><input id="fetchDelayCfg" type="number" step="0.1" value="0.8"></label>
+          <label class="field"><span>全本上限（章）</span><input id="fetchMax" type="number" value="5000"></label>
+        </div>
+        <div class="row-actions">
+          <button class="btn ghost" id="btnTestProxy">测试连通</button>
+          <input id="proxyTestUrl" class="proxy-url" value="https://www.royalroad.com/">
+          <span class="test-out" id="proxyTestOut"></span>
+        </div>
+      </div>
+
+      <div class="tabpane" id="tab-llm">
+        <p class="note">留「本地规则引擎」就完全离线；填了 Key 会先用模型读文，失败自动回退。</p>
+        <label class="field"><span>读文引擎</span>
+          <select id="llmProvider">
+            <option value="rule">本地规则引擎</option>
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="dashscope">通义千问</option>
+            <option value="ollama">本地 Ollama</option>
+            <option value="custom">自定义</option>
+          </select>
+        </label>
+        <div class="field-row">
+          <label class="field"><span>接口地址</span><input id="llmBase"></label>
+          <label class="field"><span>模型</span><input id="llmModel"></label>
+        </div>
+        <label class="field"><span>API Key</span><input id="llmKey" type="password" placeholder="sk-..."></label>
+        <div class="row-actions"><button class="btn ghost" id="btnTestLLM">测试连接</button><span class="test-out" id="llmTestOut"></span></div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn ghost" data-close>关闭</button>
+      <button class="btn primary" id="btnSaveSettings">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 帮助 -->
+<div class="modal hidden" id="modalHelp">
+  <div class="modal-mask" data-close></div>
+  <div class="modal-card narrow">
+    <div class="modal-head"><h2>怎么用</h2><button class="icon-btn" data-close>✕</button></div>
+    <div class="modal-body help-body">
+      <ol>
+        <li><b>找书</b>：左边输入书名点「找书」，或在输入框里直接粘贴小说目录页地址。</li>
+        <li><b>读</b>：点书架上的书开始读，顶部下拉换章。</li>
+        <li><b>划选</b>：在正文里用鼠标划一段，右边立刻出现选中文字和它对应的提示词。</li>
+        <li><b>画风</b>：默认「自动（按题材）」——仙侠走国风、都市走摄影、悬疑走暗黑；也可以手动指定。</li>
+        <li><b>出图</b>：点「生成这张」，图直接出现在右下角，不用切页面。</li>
+        <li><b>没有书</b>：点「粘贴文本」，贴一段进去，同样可以划选生图。</li>
+      </ol>
+    </div>
+  </div>
+</div>
+
+<div class="toasts" id="toasts"></div>
+<script src="/web/app.js"></script>
+</body>
+</html>
